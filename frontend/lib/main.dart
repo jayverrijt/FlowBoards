@@ -9,7 +9,7 @@ void main() {
   final controller = BoardController(
     startInDemoMode: false,
     startAuthenticated: false,
-    initialApiUrl: 'http://fleethub.jayverrijt.nl:3001',
+    initialApiUrl: 'https://flowboard.jayverrijt.nl',
   );
   runApp(FlowBoardsApp(controller: controller));
 }

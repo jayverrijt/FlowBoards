@@ -66,6 +66,7 @@ jobs:
             docker build -t flowboards-api:latest . &&
             docker rm -f flowboards-api || true &&
             docker run -d --name flowboards-api --restart unless-stopped \
+              --network coreapps_web-network \
               -p 3001:3000 \
               -v ~/flowboards/data:/data \
               flowboards-api:latest
