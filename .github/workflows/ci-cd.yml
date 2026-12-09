@@ -78,6 +78,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build Flutter Web release
+        working-directory: frontend
+        run: |
+          flutter pub get
+          flutter build web --release
       - name: Configure SSH
         env:
           SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -87,15 +96,15 @@ jobs:
           echo "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
-      - name: Sync frontend and restart Web Docker container
+      - name: Sync built web app and restart Nginx container
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p ~/flowboards/frontend && rm -rf ~/flowboards/frontend/*"
-          tar --exclude=build --exclude=.dart_tool -czf - -C frontend . | ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "tar -xzf - -C ~/flowboards/frontend"
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p ~/flowboards/web && rm -rf ~/flowboards/web/*"
+          tar -czf - -C frontend Dockerfile build/web | ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "tar -xzf - -C ~/flowboards/web"
           ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "
-            cd ~/flowboards/frontend &&
+            cd ~/flowboards/web &&
             docker build -t flowboards-web:latest . &&
             docker rm -f flowboards-web || true &&
             docker run -d --name flowboards-web --restart unless-stopped \
