@@ -177,7 +177,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               keyboardType: TextInputType.url,
                               decoration: const InputDecoration(
                                 labelText: 'Server URL',
-                                hintText: 'http://fleethub.jayverrijt.nl:3000',
+                                hintText: 'http://fleethub.jayverrijt.nl:3001',
                                 prefixIcon: Icon(Icons.dns_outlined, size: 18),
                               ),
                             ),
