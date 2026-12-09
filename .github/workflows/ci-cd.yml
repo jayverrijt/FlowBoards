@@ -71,3 +71,35 @@ jobs:
               -v ~/flowboards/data:/data \
               flowboards-api:latest
           "
+
+  deploy-web:
+    needs: [test-frontend]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure SSH
+        env:
+          SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
+      - name: Sync frontend and restart Web Docker container
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p ~/flowboards/frontend && rm -rf ~/flowboards/frontend/*"
+          tar --exclude=build --exclude=.dart_tool -czf - -C frontend . | ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "tar -xzf - -C ~/flowboards/frontend"
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "
+            cd ~/flowboards/frontend &&
+            docker build -t flowboards-web:latest . &&
+            docker rm -f flowboards-web || true &&
+            docker run -d --name flowboards-web --restart unless-stopped \
+              --network coreapps_web-network \
+              -p 8081:80 \
+              flowboards-web:latest
+          "
