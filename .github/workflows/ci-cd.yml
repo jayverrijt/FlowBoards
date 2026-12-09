@@ -59,8 +59,8 @@ jobs:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p ~/flowboards/backend ~/flowboards/data"
-          rsync -avz --delete -e "ssh -i ~/.ssh/deploy_key" backend/ "$DEPLOY_USER@$DEPLOY_HOST:~/flowboards/backend/"
+          ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "mkdir -p ~/flowboards/backend ~/flowboards/data && rm -rf ~/flowboards/backend/*"
+          tar -czf - -C backend . | ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "tar -xzf - -C ~/flowboards/backend"
           ssh -i ~/.ssh/deploy_key "$DEPLOY_USER@$DEPLOY_HOST" "
             cd ~/flowboards/backend &&
             docker build -t flowboards-api:latest . &&

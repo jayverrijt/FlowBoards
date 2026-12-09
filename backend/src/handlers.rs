@@ -10,10 +10,10 @@ use uuid::Uuid;
 use crate::{
     error::AppError,
     models::{
-        Board, BoardColumn, CardItem, CreateBoardRequest, CreateCardRequest,
-        CreateColumnRequest, CreateSprintRequest, CreateSubtaskRequest, Sprint, Subtask,
-        UpdateBoardRequest, UpdateCardRequest, UpdateColumnRequest, UpdateSprintRequest,
-        UpdateSubtaskRequest,
+        AddBoardMemberRequest, Board, BoardColumn, BoardMember, CardItem, CreateBoardRequest,
+        CreateCardRequest, CreateColumnRequest, CreateSprintRequest, CreateSubtaskRequest,
+        ShareLinkResponse, Sprint, Subtask, UpdateBoardRequest, UpdateCardRequest,
+        UpdateColumnRequest, UpdateSprintRequest, UpdateSubtaskRequest,
     },
 };
 
@@ -24,6 +24,7 @@ struct BoardRow {
     description: String,
     icon: String,
     theme_hex: String,
+    share_token: Option<String>,
     created_at: String,
 }
 
@@ -133,7 +134,7 @@ pub async fn health() -> StatusCode {
 
 async fn load_board_by_id(pool: &SqlitePool, board_id: &str) -> Result<Board, AppError> {
     let board_row: BoardRow = sqlx::query_as(
-        "SELECT id, title, description, icon, theme_hex, created_at FROM boards WHERE id = ?",
+        "SELECT id, title, description, icon, theme_hex, share_token, created_at FROM boards WHERE id = ?",
     )
     .bind(board_id)
     .fetch_optional(pool)
@@ -185,6 +186,7 @@ async fn load_board_by_id(pool: &SqlitePool, board_id: &str) -> Result<Board, Ap
         description: board_row.description,
         icon: board_row.icon,
         theme_hex: board_row.theme_hex,
+        share_token: board_row.share_token,
         created_at: board_row.created_at,
         columns,
         sprints: sprint_rows.into_iter().map(Sprint::from).collect(),
@@ -193,7 +195,7 @@ async fn load_board_by_id(pool: &SqlitePool, board_id: &str) -> Result<Board, Ap
 
 pub async fn list_boards(State(pool): State<SqlitePool>) -> Result<Json<Vec<Board>>, AppError> {
     let board_rows: Vec<BoardRow> = sqlx::query_as(
-        "SELECT id, title, description, icon, theme_hex, created_at FROM boards ORDER BY created_at ASC",
+        "SELECT id, title, description, icon, theme_hex, share_token, created_at FROM boards ORDER BY created_at ASC",
     )
     .fetch_all(&pool)
     .await?;
@@ -791,5 +793,157 @@ pub async fn delete_subtask(
         return Err(AppError::NotFound(format!("Subtask {id} not found")));
     }
 
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// --- Sharing & Public Read-Only Links ---
+
+pub async fn enable_share_link(
+    State(pool): State<SqlitePool>,
+    Path(board_id): Path<String>,
+) -> Result<Json<ShareLinkResponse>, AppError> {
+    let existing: Option<(Option<String>,)> =
+        sqlx::query_as("SELECT share_token FROM boards WHERE id = ?")
+            .bind(&board_id)
+            .fetch_optional(&pool)
+            .await?;
+
+    let current = existing
+        .ok_or_else(|| AppError::NotFound(format!("Board {board_id} not found")))?
+        .0;
+
+    let token = match current {
+        Some(t) if !t.is_empty() => t,
+        _ => {
+            let t = Uuid::new_v4().to_string();
+            sqlx::query("UPDATE boards SET share_token = ? WHERE id = ?")
+                .bind(&t)
+                .bind(&board_id)
+                .execute(&pool)
+                .await?;
+            t
+        }
+    };
+
+    Ok(Json(ShareLinkResponse { share_token: token }))
+}
+
+pub async fn revoke_share_link(
+    State(pool): State<SqlitePool>,
+    Path(board_id): Path<String>,
+) -> Result<StatusCode, AppError> {
+    let res = sqlx::query("UPDATE boards SET share_token = NULL WHERE id = ?")
+        .bind(&board_id)
+        .execute(&pool)
+        .await?;
+
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound(format!("Board {board_id} not found")));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn get_public_board(
+    State(pool): State<SqlitePool>,
+    Path(share_token): Path<String>,
+) -> Result<Json<Board>, AppError> {
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT id FROM boards WHERE share_token = ?")
+            .bind(&share_token)
+            .fetch_optional(&pool)
+            .await?;
+
+    let (board_id,) = row
+        .ok_or_else(|| AppError::NotFound("Public board link not found or revoked".to_string()))?;
+
+    let board = load_board_by_id(&pool, &board_id).await?;
+    Ok(Json(board))
+}
+
+#[derive(Debug, FromRow)]
+struct MemberRow {
+    user_id: String,
+    name: String,
+    email: String,
+    role: String,
+}
+
+pub async fn list_board_members(
+    State(pool): State<SqlitePool>,
+    Path(board_id): Path<String>,
+) -> Result<Json<Vec<BoardMember>>, AppError> {
+    let rows: Vec<MemberRow> = sqlx::query_as(
+        "SELECT bm.user_id, u.name, u.email, bm.role
+         FROM board_members bm
+         JOIN users u ON u.id = bm.user_id
+         WHERE bm.board_id = ?
+         ORDER BY bm.created_at ASC",
+    )
+    .bind(&board_id)
+    .fetch_all(&pool)
+    .await?;
+
+    Ok(Json(
+        rows.into_iter()
+            .map(|r| BoardMember {
+                user_id: r.user_id,
+                name: r.name,
+                email: r.email,
+                role: r.role,
+            })
+            .collect(),
+    ))
+}
+
+pub async fn add_board_member(
+    State(pool): State<SqlitePool>,
+    Path(board_id): Path<String>,
+    Json(payload): Json<AddBoardMemberRequest>,
+) -> Result<(StatusCode, Json<BoardMember>), AppError> {
+    let email = payload.email.trim().to_lowercase();
+    let user: Option<(String, String, String)> =
+        sqlx::query_as("SELECT id, name, email FROM users WHERE email = ?")
+            .bind(&email)
+            .fetch_optional(&pool)
+            .await?;
+
+    let (user_id, name, user_email) = user.ok_or_else(|| {
+        AppError::NotFound(format!("No registered user found with email {email}"))
+    })?;
+
+    let now = Utc::now().to_rfc3339();
+    let role = payload.role.to_lowercase();
+    sqlx::query(
+        "INSERT INTO board_members (board_id, user_id, role, created_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(board_id, user_id) DO UPDATE SET role = excluded.role",
+    )
+    .bind(&board_id)
+    .bind(&user_id)
+    .bind(&role)
+    .bind(&now)
+    .execute(&pool)
+    .await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(BoardMember {
+            user_id,
+            name,
+            email: user_email,
+            role,
+        }),
+    ))
+}
+
+pub async fn remove_board_member(
+    State(pool): State<SqlitePool>,
+    Path((board_id, user_id)): Path<(String, String)>,
+) -> Result<StatusCode, AppError> {
+    sqlx::query("DELETE FROM board_members WHERE board_id = ? AND user_id = ?")
+        .bind(&board_id)
+        .bind(&user_id)
+        .execute(&pool)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -55,9 +55,30 @@ pub struct Board {
     pub description: String,
     pub icon: String,
     pub theme_hex: String,
+    pub share_token: Option<String>,
     pub created_at: String,
     pub columns: Vec<BoardColumn>,
     pub sprints: Vec<Sprint>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BoardMember {
+    pub user_id: String,
+    pub name: String,
+    pub email: String,
+    pub role: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AddBoardMemberRequest {
+    pub email: String,
+    #[serde(default = "default_member_role")]
+    pub role: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShareLinkResponse {
+    pub share_token: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -201,4 +222,8 @@ fn default_icon() -> String {
 
 fn default_theme_hex() -> String {
     "#7C6AE6".to_string()
+}
+
+fn default_member_role() -> String {
+    "editor".to_string()
 }

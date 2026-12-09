@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../models/auth_user.dart';
 import '../models/board.dart';
 import '../models/board_column.dart';
+import '../models/board_member.dart';
 import '../models/card_item.dart';
 import '../models/sprint.dart';
 import '../models/subtask.dart';
@@ -313,6 +314,66 @@ class RestBoardRepository implements BoardRepository {
   Future<void> deleteSubtask(String subtaskId) async {
     final res = await _client.delete(
       _uri('/api/subtasks/$subtaskId'),
+      headers: _headers,
+    );
+    _ensureSuccess(res);
+  }
+
+  Future<String> enableShareLink(String boardId) async {
+    final res = await _client.post(
+      _uri('/api/boards/$boardId/share'),
+      headers: _headers,
+    );
+    final map = _decodeMap(res);
+    return map['share_token'].toString();
+  }
+
+  Future<void> revokeShareLink(String boardId) async {
+    final res = await _client.delete(
+      _uri('/api/boards/$boardId/share'),
+      headers: _headers,
+    );
+    _ensureSuccess(res);
+  }
+
+  Future<Board> getPublicBoard(String shareToken) async {
+    final res = await _client.get(
+      _uri('/api/public/boards/$shareToken'),
+      headers: _headers,
+    );
+    return Board.fromJson(_decodeMap(res));
+  }
+
+  Future<List<BoardMember>> getBoardMembers(String boardId) async {
+    final res = await _client.get(
+      _uri('/api/boards/$boardId/members'),
+      headers: _headers,
+    );
+    final decoded = _decodeJson(res);
+    if (decoded is List) {
+      return decoded
+          .map((e) => BoardMember.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    }
+    return const [];
+  }
+
+  Future<BoardMember> addBoardMember(
+    String boardId,
+    String email,
+    String role,
+  ) async {
+    final res = await _client.post(
+      _uri('/api/boards/$boardId/members'),
+      headers: _headers,
+      body: jsonEncode({'email': email, 'role': role}),
+    );
+    return BoardMember.fromJson(_decodeMap(res));
+  }
+
+  Future<void> removeBoardMember(String boardId, String userId) async {
+    final res = await _client.delete(
+      _uri('/api/boards/$boardId/members/$userId'),
       headers: _headers,
     );
     _ensureSuccess(res);

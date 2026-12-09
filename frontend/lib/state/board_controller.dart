@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/auth_user.dart';
 import '../models/board.dart';
 import '../models/board_column.dart';
+import '../models/board_member.dart';
 import '../models/card_item.dart';
 import '../models/sprint.dart';
 import '../models/subtask.dart';
@@ -623,6 +624,42 @@ class BoardController extends ChangeNotifier {
     } catch (e) {
       _errorMessage = e.toString();
       notifyListeners();
+    }
+  }
+
+  Future<String> enableShareLink(String boardId) async {
+    if (_repo is RestBoardRepository) {
+      final token = await (_repo as RestBoardRepository).enableShareLink(boardId);
+      await loadBoards();
+      return token;
+    }
+    return 'demo-public-token';
+  }
+
+  Future<void> revokeShareLink(String boardId) async {
+    if (_repo is RestBoardRepository) {
+      await (_repo as RestBoardRepository).revokeShareLink(boardId);
+      await loadBoards();
+    }
+  }
+
+  Future<List<BoardMember>> getBoardMembers(String boardId) async {
+    if (_repo is RestBoardRepository) {
+      return (_repo as RestBoardRepository).getBoardMembers(boardId);
+    }
+    return const [];
+  }
+
+  Future<void> addBoardMember(
+      String boardId, String email, String role) async {
+    if (_repo is RestBoardRepository) {
+      await (_repo as RestBoardRepository).addBoardMember(boardId, email, role);
+    }
+  }
+
+  Future<void> removeBoardMember(String boardId, String userId) async {
+    if (_repo is RestBoardRepository) {
+      await (_repo as RestBoardRepository).removeBoardMember(boardId, userId);
     }
   }
 }

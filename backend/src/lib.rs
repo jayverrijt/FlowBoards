@@ -61,10 +61,26 @@ pub fn build_router(pool: SqlitePool) -> Router {
             "/api/subtasks/{id}",
             put(handlers::update_subtask).delete(handlers::delete_subtask),
         )
+        .route(
+            "/api/boards/{id}/share",
+            post(handlers::enable_share_link).delete(handlers::revoke_share_link),
+        )
+        .route(
+            "/api/boards/{id}/members",
+            get(handlers::list_board_members).post(handlers::add_board_member),
+        )
+        .route(
+            "/api/boards/{id}/members/{user_id}",
+            axum::routing::delete(handlers::remove_board_member),
+        )
         .layer(middleware::from_fn_with_state(pool.clone(), auth::require_auth));
 
     Router::new()
         .route("/health", get(handlers::health))
+        .route(
+            "/api/public/boards/{share_token}",
+            get(handlers::get_public_board),
+        )
         .route("/api/auth/register", post(auth::register))
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/me", get(auth::me))

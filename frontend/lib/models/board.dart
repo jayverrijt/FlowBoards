@@ -8,6 +8,7 @@ class Board {
     this.description = '',
     this.icon = '⚡',
     this.themeHex = '#7C6AE6',
+    this.shareToken,
     this.columns = const [],
     this.sprints = const [],
     this.createdAt,
@@ -18,6 +19,7 @@ class Board {
   final String description;
   final String icon;
   final String themeHex;
+  final String? shareToken;
   final List<BoardColumn> columns;
   final List<Sprint> sprints;
   final DateTime? createdAt;
@@ -72,6 +74,7 @@ class Board {
       description: (json['description'] ?? '').toString(),
       icon: (json['icon'] ?? '⚡').toString(),
       themeHex: (json['theme_hex'] ?? json['themeHex'] ?? '#7C6AE6').toString(),
+      shareToken: (json['share_token'] ?? json['shareToken'])?.toString(),
       columns: columns,
       sprints: sprints,
       createdAt: DateTime.tryParse(

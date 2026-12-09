@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import 'widgets/card_detail_dialog.dart';
 import 'widgets/kanban_column_widget.dart';
 import 'widgets/new_board_dialog.dart';
+import 'widgets/share_board_dialog.dart';
 import 'widgets/task_inspector_panel.dart';
 
 class BoardScreen extends StatefulWidget {
@@ -855,6 +856,24 @@ class _BoardScreenState extends State<BoardScreen> {
                                       ],
                                     ],
                                     const Spacer(),
+                                    if (board != null)
+                                      TextButton.icon(
+                                        onPressed: () => showShareBoardDialog(
+                                            context, ctrl, board),
+                                        icon: const Icon(
+                                          Icons.share_outlined,
+                                          size: 16,
+                                          color: Color(0xFF4F46E5),
+                                        ),
+                                        label: const Text(
+                                          'Share',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF4F46E5),
+                                          ),
+                                        ),
+                                      ),
                                     if (!isWide)
                                       IconButton(
                                         tooltip: 'Search',

@@ -47,6 +47,7 @@ pub async fn init_db(database_url: &str) -> Result<SqlitePool, sqlx::Error> {
             description TEXT NOT NULL DEFAULT '',
             icon TEXT NOT NULL DEFAULT '⚡',
             theme_hex TEXT NOT NULL DEFAULT '#7C6AE6',
+            share_token TEXT,
             created_at TEXT NOT NULL
         );
         "#,
@@ -125,10 +126,27 @@ pub async fn init_db(database_url: &str) -> Result<SqlitePool, sqlx::Error> {
     .execute(&pool)
     .await?;
 
+    sqlx::query(
+        r#"
+        CREATE TABLE IF NOT EXISTS board_members (
+            board_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'editor',
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (board_id, user_id),
+            FOREIGN KEY (board_id) REFERENCES boards(id) ON DELETE CASCADE,
+            FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        "#,
+    )
+    .execute(&pool)
+    .await?;
+
     // Safe additive migrations for existing SQLite databases
     for sql in [
         "ALTER TABLE boards ADD COLUMN icon TEXT NOT NULL DEFAULT '⚡';",
         "ALTER TABLE boards ADD COLUMN theme_hex TEXT NOT NULL DEFAULT '#7C6AE6';",
+        "ALTER TABLE boards ADD COLUMN share_token TEXT;",
         "ALTER TABLE cards ADD COLUMN sprint_id TEXT;",
         "ALTER TABLE cards ADD COLUMN item_key TEXT NOT NULL DEFAULT '';",
         "ALTER TABLE cards ADD COLUMN item_type TEXT NOT NULL DEFAULT 'story';",
