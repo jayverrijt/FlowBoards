@@ -1,0 +1,204 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Subtask {
+    pub id: String,
+    pub card_id: String,
+    pub title: String,
+    pub completed: bool,
+    pub position: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Sprint {
+    pub id: String,
+    pub board_id: String,
+    pub name: String,
+    pub goal: String,
+    pub status: String, // planned | active | completed
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CardItem {
+    pub id: String,
+    pub column_id: String,
+    pub sprint_id: Option<String>,
+    pub item_key: String,
+    pub item_type: String, // story | bug | task | improvement | epic
+    pub title: String,
+    pub description: String,
+    pub priority: String,
+    pub story_points: Option<i64>,
+    pub labels: Vec<String>,
+    pub subtasks: Vec<Subtask>,
+    pub position: i64,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BoardColumn {
+    pub id: String,
+    pub board_id: String,
+    pub title: String,
+    pub position: i64,
+    pub cards: Vec<CardItem>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Board {
+    pub id: String,
+    pub title: String,
+    pub description: String,
+    pub icon: String,
+    pub theme_hex: String,
+    pub created_at: String,
+    pub columns: Vec<BoardColumn>,
+    pub sprints: Vec<Sprint>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct User {
+    pub id: String,
+    pub name: String,
+    pub email: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthResponse {
+    pub token: String,
+    pub user: User,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RegisterRequest {
+    pub name: String,
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct LoginRequest {
+    pub email: String,
+    pub password: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateBoardRequest {
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default = "default_icon")]
+    pub icon: String,
+    #[serde(default = "default_theme_hex")]
+    pub theme_hex: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateBoardRequest {
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateColumnRequest {
+    pub title: String,
+    pub position: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateColumnRequest {
+    pub title: String,
+    pub position: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateCardRequest {
+    pub title: String,
+    pub sprint_id: Option<String>,
+    #[serde(default = "default_item_type")]
+    pub item_type: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default = "default_priority")]
+    pub priority: String,
+    pub story_points: Option<i64>,
+    #[serde(default)]
+    pub labels: Vec<String>,
+    pub position: Option<i64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateCardRequest {
+    pub column_id: String,
+    pub sprint_id: Option<String>,
+    #[serde(default = "default_item_type")]
+    pub item_type: String,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default = "default_priority")]
+    pub priority: String,
+    pub story_points: Option<i64>,
+    #[serde(default)]
+    pub labels: Vec<String>,
+    pub position: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateSprintRequest {
+    pub name: String,
+    #[serde(default)]
+    pub goal: String,
+    #[serde(default = "default_sprint_status")]
+    pub status: String,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateSprintRequest {
+    pub name: String,
+    #[serde(default)]
+    pub goal: String,
+    #[serde(default = "default_sprint_status")]
+    pub status: String,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreateSubtaskRequest {
+    pub title: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateSubtaskRequest {
+    pub title: String,
+    pub completed: bool,
+}
+
+fn default_priority() -> String {
+    "medium".to_string()
+}
+
+fn default_item_type() -> String {
+    "story".to_string()
+}
+
+fn default_sprint_status() -> String {
+    "planned".to_string()
+}
+
+fn default_icon() -> String {
+    "📋".to_string()
+}
+
+fn default_theme_hex() -> String {
+    "#7C6AE6".to_string()
+}
