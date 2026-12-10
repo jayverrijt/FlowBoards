@@ -29,10 +29,19 @@ class _LoginScreenState extends State<LoginScreen> {
     _nameCtrl = TextEditingController();
     _emailCtrl = TextEditingController();
     _passwordCtrl = TextEditingController();
+    widget.controller.addListener(_syncRestoredUrl);
+  }
+
+  void _syncRestoredUrl() {
+    final restored = widget.controller.apiBaseUrl;
+    if (restored.isNotEmpty && _serverCtrl.text.isEmpty) {
+      _serverCtrl.text = restored;
+    }
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_syncRestoredUrl);
     _serverCtrl.dispose();
     _nameCtrl.dispose();
     _emailCtrl.dispose();
@@ -143,7 +152,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                               Text(
-                                'Connect to your Rust server',
+                                'Connect to your FlowBoards Instance',
                                 style: TextStyle(
                                   fontSize: 12.5,
                                   color: Color(0xFF6B7280),
@@ -177,7 +186,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               keyboardType: TextInputType.url,
                               decoration: const InputDecoration(
                                 labelText: 'Server URL',
-                                hintText: 'https://flowboard.jayverrijt.nl',
+                                hintText: 'https://your-server.example.com',
                                 prefixIcon: Icon(Icons.dns_outlined, size: 18),
                               ),
                             ),
@@ -263,13 +272,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                       : 'Sign In & Connect',
                                 ),
                         ),
-                      ),
-                      const SizedBox(height: 10),
-                      TextButton(
-                        onPressed: _submitting
-                            ? null
-                            : widget.controller.continueOfflineDemo,
-                        child: const Text('Continue in Offline Demo Mode'),
                       ),
                     ],
                   ),

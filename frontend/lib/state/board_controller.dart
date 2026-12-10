@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/auth_user.dart';
 import '../models/board.dart';
@@ -30,7 +31,7 @@ class BoardController extends ChangeNotifier {
     BoardRepository? initialRepository,
     bool startInDemoMode = true,
     bool startAuthenticated = false,
-    String initialApiUrl = 'https://api.jayverrijt.nl',
+    String initialApiUrl = '',
   })  : _demoRepo = DemoBoardRepository(),
         _useDemoMode = startInDemoMode,
         _isAuthenticated = startAuthenticated,
@@ -289,12 +290,65 @@ class BoardController extends ChangeNotifier {
     await loadBoards();
   }
 
+  static const _kLastUrlKey = 'last_server_url';
+  static const _kTokenKey = 'auth_token';
+  static const _kUserIdKey = 'auth_user_id';
+  static const _kUserNameKey = 'auth_user_name';
+  static const _kUserEmailKey = 'auth_user_email';
+
+  Future<void> restoreSession() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedUrl = prefs.getString(_kLastUrlKey) ?? '';
+      if (savedUrl.isNotEmpty) {
+        _apiBaseUrl = savedUrl;
+      }
+      final token = prefs.getString(_kTokenKey);
+      final userId = prefs.getString(_kUserIdKey);
+      final userName = prefs.getString(_kUserNameKey);
+      final userEmail = prefs.getString(_kUserEmailKey);
+
+      if (savedUrl.isNotEmpty &&
+          token != null &&
+          token.isNotEmpty &&
+          userId != null) {
+        _repo = RestBoardRepository(baseUrl: savedUrl, token: token);
+        _useDemoMode = false;
+        _currentUser = AuthUser(
+          id: userId,
+          name: userName ?? 'User',
+          email: userEmail ?? '',
+        );
+        _isAuthenticated = true;
+        _apiHealthy = true;
+        notifyListeners();
+        await loadBoards();
+      } else {
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistSession(String serverUrl, AuthSession session) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_kLastUrlKey, serverUrl);
+      await prefs.setString(_kTokenKey, session.token);
+      await prefs.setString(_kUserIdKey, session.user.id);
+      await prefs.setString(_kUserNameKey, session.user.name);
+      await prefs.setString(_kUserEmailKey, session.user.email);
+    } catch (_) {}
+  }
+
   Future<void> login({
     required String serverUrl,
     required String email,
     required String password,
   }) async {
     final cleanUrl = serverUrl.trim();
+    if (cleanUrl.isEmpty) {
+      throw const ApiException('Please enter a Server URL');
+    }
     final rest = RestBoardRepository(baseUrl: cleanUrl);
     final session = await rest.login(email: email.trim(), password: password);
     _apiBaseUrl = cleanUrl;
@@ -303,6 +357,7 @@ class BoardController extends ChangeNotifier {
     _currentUser = session.user;
     _apiHealthy = true;
     _isAuthenticated = true;
+    await _persistSession(cleanUrl, session);
     await loadBoards();
   }
 
@@ -313,6 +368,9 @@ class BoardController extends ChangeNotifier {
     required String password,
   }) async {
     final cleanUrl = serverUrl.trim();
+    if (cleanUrl.isEmpty) {
+      throw const ApiException('Please enter a Server URL');
+    }
     final rest = RestBoardRepository(baseUrl: cleanUrl);
     final session = await rest.register(
       name: name.trim(),
@@ -325,6 +383,7 @@ class BoardController extends ChangeNotifier {
     _currentUser = session.user;
     _apiHealthy = true;
     _isAuthenticated = true;
+    await _persistSession(cleanUrl, session);
     await loadBoards();
   }
 
@@ -344,6 +403,14 @@ class BoardController extends ChangeNotifier {
     if (_repo is RestBoardRepository) {
       await (_repo as RestBoardRepository).logout();
     }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kTokenKey);
+      await prefs.remove(_kUserIdKey);
+      await prefs.remove(_kUserNameKey);
+      await prefs.remove(_kUserEmailKey);
+      // Intentionally keep _kLastUrlKey so the last used URL stays remembered.
+    } catch (_) {}
     _isAuthenticated = false;
     _currentUser = null;
     _boards = [];

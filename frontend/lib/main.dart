@@ -9,8 +9,8 @@ void main() {
   final controller = BoardController(
     startInDemoMode: false,
     startAuthenticated: false,
-    initialApiUrl: 'https://flowboard.jayverrijt.nl',
-  );
+    initialApiUrl: '',
+  )..restoreSession();
   runApp(FlowBoardsApp(controller: controller));
 }
 
