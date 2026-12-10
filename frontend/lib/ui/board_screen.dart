@@ -8,7 +8,9 @@ import '../models/card_item.dart';
 import '../models/sprint.dart';
 import '../state/board_controller.dart';
 import '../theme/app_theme.dart';
+import '../utils/desktop_window.dart';
 import 'widgets/card_detail_dialog.dart';
+import 'widgets/desktop_window_shell.dart';
 import 'widgets/kanban_column_widget.dart';
 import 'widgets/new_board_dialog.dart';
 import 'widgets/profile_dialog.dart';
@@ -207,6 +209,7 @@ class _BoardScreenState extends State<BoardScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (isMacDesktop && !inDrawer) const SizedBox(height: 26),
               // Translucent Search bar (Arc style)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
@@ -724,7 +727,9 @@ class _BoardScreenState extends State<BoardScreen> {
           },
           child: Focus(
             autofocus: true,
-            child: Scaffold(
+            child: DesktopWindowShell(
+              darkControls: false,
+              child: Scaffold(
               bottomNavigationBar: isWide
                   ? null
                   : NavigationBar(
@@ -1062,6 +1067,7 @@ class _BoardScreenState extends State<BoardScreen> {
                   ],
                 ),
               ),
+            ),
             ),
           ),
         );

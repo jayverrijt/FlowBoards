@@ -4,8 +4,12 @@ import 'state/board_controller.dart';
 import 'theme/app_theme.dart';
 import 'ui/board_screen.dart';
 import 'ui/login_screen.dart';
+import 'utils/desktop_window.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initDesktopWindow();
+
   final controller = BoardController(
     startInDemoMode: false,
     startAuthenticated: false,

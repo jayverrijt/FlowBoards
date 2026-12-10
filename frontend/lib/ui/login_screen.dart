@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../state/board_controller.dart';
+import 'widgets/desktop_window_shell.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.controller});
@@ -90,7 +91,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return DesktopWindowShell(
+      darkControls: true,
+      child: Scaffold(
       body: Container(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
@@ -280,6 +283,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }
