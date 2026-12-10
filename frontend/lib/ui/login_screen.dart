@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../state/board_controller.dart';
+import 'public_board_screen.dart';
 import 'widgets/desktop_window_shell.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -58,6 +59,62 @@ class _LoginScreenState extends State<LoginScreen> {
     final ok = await widget.controller.testConnection(_serverCtrl.text);
     if (!mounted) return;
     setState(() => _serverReachable = ok);
+  }
+
+  Future<void> _openPublicLink() async {
+    final linkCtrl = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Open Public Share Link'),
+        content: TextField(
+          controller: linkCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            labelText: 'Share URL',
+            hintText: 'https://flowboard.jayverrijt.nl/#/public/...',
+          ),
+          onSubmitted: (v) => Navigator.of(ctx).pop(v.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(linkCtrl.text.trim()),
+            child: const Text('Open'),
+          ),
+        ],
+      ),
+    );
+    if (url == null || url.isEmpty || !mounted) return;
+
+    final uri = Uri.tryParse(url);
+    String? token;
+    String server = _serverCtrl.text.trim();
+    if (uri != null && uri.hasScheme) {
+      server = '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
+      if (uri.fragment.startsWith('/public/')) {
+        token = uri.fragment.substring('/public/'.length).trim();
+      } else if (uri.pathSegments.length >= 2 &&
+          uri.pathSegments[0] == 'public') {
+        token = uri.pathSegments[1];
+      } else if (uri.pathSegments.isNotEmpty) {
+        token = uri.pathSegments.last;
+      }
+    }
+    if (token == null || token.isEmpty || server.isEmpty) return;
+
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PublicBoardScreen(
+          serverUrl: server,
+          shareToken: token!,
+          onBackToLogin: () => Navigator.of(context).pop(),
+        ),
+      ),
+    );
   }
 
   Future<void> _submit() async {
@@ -275,6 +332,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                       : 'Sign In & Connect',
                                 ),
                         ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextButton.icon(
+                        onPressed: _submitting ? null : _openPublicLink,
+                        icon: const Icon(Icons.visibility_outlined, size: 16),
+                        label: const Text('Open Public Share Link'),
                       ),
                     ],
                   ),

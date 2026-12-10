@@ -109,7 +109,7 @@ class _ShareBoardDialogState extends State<_ShareBoardDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final publicUrl = _shareToken != null
-        ? '${widget.controller.apiBaseUrl}/api/public/boards/$_shareToken'
+        ? '${widget.controller.apiBaseUrl}/#/public/$_shareToken'
         : null;
 
     return Dialog(
