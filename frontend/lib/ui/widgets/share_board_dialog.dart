@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../models/board.dart';
 import '../../models/board_member.dart';
 import '../../state/board_controller.dart';
+import 'user_avatar.dart';
 
 Future<void> showShareBoardDialog(
   BuildContext context,
@@ -42,6 +43,7 @@ class _ShareBoardDialogState extends State<_ShareBoardDialog> {
     super.initState();
     _emailCtrl = TextEditingController();
     _shareToken = widget.board.shareToken;
+    _members = widget.board.members;
     _loadMembers();
   }
 
@@ -59,7 +61,7 @@ class _ShareBoardDialogState extends State<_ShareBoardDialog> {
         _members = members;
         _loading = false;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _loading = false);
     }
@@ -113,7 +115,7 @@ class _ShareBoardDialogState extends State<_ShareBoardDialog> {
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480),
+        constraints: const BoxConstraints(maxWidth: 500),
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: SingleChildScrollView(
@@ -123,13 +125,18 @@ class _ShareBoardDialogState extends State<_ShareBoardDialog> {
               children: [
                 Row(
                   children: [
-                    Text(
-                      'Share "${widget.board.title}"',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                    Text(widget.board.icon,
+                        style: const TextStyle(fontSize: 20)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Share "${widget.board.title}"',
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                    const Spacer(),
                     IconButton(
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close),
@@ -191,7 +198,7 @@ class _ShareBoardDialogState extends State<_ShareBoardDialog> {
                 ],
                 const Divider(height: 28),
                 Text(
-                  'Share with People',
+                  'Collaborators & Permissions',
                   style: theme.textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -204,7 +211,7 @@ class _ShareBoardDialogState extends State<_ShareBoardDialog> {
                         controller: _emailCtrl,
                         onSubmitted: (_) => _invite(),
                         decoration: const InputDecoration(
-                          hintText: 'User email...',
+                          hintText: 'Invite by email...',
                           isDense: true,
                         ),
                       ),
@@ -213,6 +220,7 @@ class _ShareBoardDialogState extends State<_ShareBoardDialog> {
                     DropdownButton<String>(
                       value: _role,
                       items: const [
+                        DropdownMenuItem(value: 'admin', child: Text('Admin')),
                         DropdownMenuItem(value: 'editor', child: Text('Editor')),
                         DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
                       ],
@@ -242,17 +250,56 @@ class _ShareBoardDialogState extends State<_ShareBoardDialog> {
                     (m) => ListTile(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.person_outline, size: 18),
-                      title: Text(m.name),
-                      subtitle: Text('${m.email} • ${m.role}'),
-                      trailing: IconButton(
-                        icon: const Icon(Icons.close, size: 16),
-                        onPressed: () async {
-                          await widget.controller
-                              .removeBoardMember(widget.board.id, m.userId);
-                          await _loadMembers();
-                        },
+                      leading: UserAvatar(
+                        name: m.name,
+                        avatarUrl: m.avatarUrl,
+                        size: 30,
                       ),
+                      title: Text(m.name),
+                      subtitle: Text(m.email),
+                      trailing: m.role == 'owner'
+                          ? Chip(
+                              label: const Text('Owner'),
+                              visualDensity: VisualDensity.compact,
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                DropdownButton<String>(
+                                  value: ['admin', 'editor', 'viewer']
+                                          .contains(m.role)
+                                      ? m.role
+                                      : 'editor',
+                                  underline: const SizedBox.shrink(),
+                                  items: const [
+                                    DropdownMenuItem(
+                                        value: 'admin', child: Text('Admin')),
+                                    DropdownMenuItem(
+                                        value: 'editor', child: Text('Editor')),
+                                    DropdownMenuItem(
+                                        value: 'viewer', child: Text('Viewer')),
+                                  ],
+                                  onChanged: (newRole) async {
+                                    if (newRole == null) return;
+                                    await widget.controller
+                                        .updateBoardMemberRole(
+                                      widget.board.id,
+                                      m.userId,
+                                      newRole,
+                                    );
+                                    await _loadMembers();
+                                  },
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.close, size: 16),
+                                  onPressed: () async {
+                                    await widget.controller.removeBoardMember(
+                                        widget.board.id, m.userId);
+                                    await _loadMembers();
+                                  },
+                                ),
+                              ],
+                            ),
                     ),
                   ),
               ],

@@ -63,7 +63,7 @@ async fn full_rest_crud_flow_with_auth() {
     assert_eq!(auth.user.email, "jay@example.com");
     let bearer = format!("Bearer {}", auth.token);
 
-    // 4. GET /api/boards (authenticated)
+    // 4. GET /api/boards (authenticated, starts empty with 0 boards)
     let res = app
         .clone()
         .oneshot(
@@ -78,8 +78,7 @@ async fn full_rest_crud_flow_with_auth() {
     assert_eq!(res.status(), StatusCode::OK);
     let body = res.into_body().collect().await.unwrap().to_bytes();
     let boards: Vec<Board> = serde_json::from_slice(&body).unwrap();
-    assert_eq!(boards.len(), 1);
-    assert_eq!(boards[0].columns.len(), 4);
+    assert_eq!(boards.len(), 0);
 
     // 5. POST /api/boards with custom emoji & description
     let res = app

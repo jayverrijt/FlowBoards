@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/card_item.dart';
 import '../../theme/app_theme.dart';
+import 'user_avatar.dart';
 
 class CardTile extends StatelessWidget {
   const CardTile({
@@ -125,91 +126,104 @@ class CardTile extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 9),
-            // Priority signal bars + subtask count + label pills
-            Wrap(
-              spacing: 6,
-              runSpacing: 5,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            // Priority signal bars + subtask count + label pills + assignees
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Tooltip(
-                  message: 'Priority: ${card.priority.label}',
-                  child: Icon(
-                    Icons.signal_cellular_alt_rounded,
-                    size: 14,
-                    color: priorityColor,
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 5,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Tooltip(
+                        message: 'Priority: ${card.priority.label}',
+                        child: Icon(
+                          Icons.signal_cellular_alt_rounded,
+                          size: 14,
+                          color: priorityColor,
+                        ),
+                      ),
+                      if (card.subtasks.isNotEmpty)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: card.completedSubtasks == card.subtasks.length
+                                ? const Color(0xFFDCFCE7)
+                                : const Color(0xFFF3F4F6),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.checklist_rounded,
+                                size: 11,
+                                color: card.completedSubtasks ==
+                                        card.subtasks.length
+                                    ? const Color(0xFF16A34A)
+                                    : const Color(0xFF4B5563),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${card.completedSubtasks}/${card.subtasks.length}',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: card.completedSubtasks ==
+                                          card.subtasks.length
+                                      ? const Color(0xFF16A34A)
+                                      : const Color(0xFF374151),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ...card.labels.map((label) {
+                        final dotColor = AppTheme.labelColor(label);
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF3F4F6),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: BoxDecoration(
+                                  color: dotColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                label,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                  color: Color(0xFF374151),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
                   ),
                 ),
-                if (card.subtasks.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: card.completedSubtasks == card.subtasks.length
-                          ? const Color(0xFFDCFCE7)
-                          : const Color(0xFFF3F4F6),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.checklist_rounded,
-                          size: 11,
-                          color: card.completedSubtasks == card.subtasks.length
-                              ? const Color(0xFF16A34A)
-                              : const Color(0xFF4B5563),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${card.completedSubtasks}/${card.subtasks.length}',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w600,
-                            color: card.completedSubtasks == card.subtasks.length
-                                ? const Color(0xFF16A34A)
-                                : const Color(0xFF374151),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ...card.labels.map((label) {
-                  final dotColor = AppTheme.labelColor(label);
-                  return Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF3F4F6),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: dotColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          label,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: Color(0xFF374151),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
+                if (card.assignees.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  AvatarStack(users: card.assignees, size: 22),
+                ],
               ],
             ),
           ],

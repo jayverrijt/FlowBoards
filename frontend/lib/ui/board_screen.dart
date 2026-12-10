@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../models/auth_user.dart';
 import '../models/board.dart';
 import '../models/board_column.dart';
 import '../models/card_item.dart';
@@ -10,8 +11,10 @@ import '../theme/app_theme.dart';
 import 'widgets/card_detail_dialog.dart';
 import 'widgets/kanban_column_widget.dart';
 import 'widgets/new_board_dialog.dart';
+import 'widgets/profile_dialog.dart';
 import 'widgets/share_board_dialog.dart';
 import 'widgets/task_inspector_panel.dart';
+import 'widgets/user_avatar.dart';
 
 class BoardScreen extends StatefulWidget {
   const BoardScreen({super.key, required this.controller});
@@ -158,6 +161,7 @@ class _BoardScreenState extends State<BoardScreen> {
                 onClose: () => Navigator.of(sheetCtx).pop(),
                 onAddSubtask: (title) => ctrl.createSubtask(liveCard.id, title),
                 onToggleSubtask: ctrl.toggleSubtask,
+                onUpdateSubtaskAssignees: ctrl.updateSubtaskAssignees,
                 onDeleteSubtask: ctrl.deleteSubtask,
               );
             },
@@ -424,26 +428,40 @@ class _BoardScreenState extends State<BoardScreen> {
                       )
                     : const SizedBox.shrink(),
               ),
-              // Bottom Arc-style project emoji switcher + User/Logout row
+              // Bottom Arc-style project emoji switcher + User/Profile/Logout row
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
                 child: Row(
                   children: [
-                    Icon(
-                      Icons.account_circle_outlined,
-                      size: 16,
-                      color: Colors.white.withValues(alpha: 0.7),
-                    ),
-                    const SizedBox(width: 6),
                     Expanded(
-                      child: Text(
-                        ctrl.currentUser?.name ?? 'User',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white.withValues(alpha: 0.85),
+                      child: InkWell(
+                        onTap: () => showProfileDialog(context, ctrl),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 4, vertical: 3),
+                          child: Row(
+                            children: [
+                              UserAvatar(
+                                name: ctrl.currentUser?.name ?? 'User',
+                                avatarUrl: ctrl.currentUser?.avatarUrl ?? '',
+                                size: 22,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  ctrl.currentUser?.name ?? 'User',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -566,10 +584,39 @@ class _BoardScreenState extends State<BoardScreen> {
 
     if (board == null) {
       return Center(
-        child: FilledButton.icon(
-          onPressed: _handleCreateBoard,
-          icon: const Icon(Icons.add),
-          label: const Text('Create your first project'),
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.folder_open_rounded,
+                size: 48,
+                color: Color(0xFF9CA3AF),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'No projects yet',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF111827),
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'You need to create a project first before using Boards or Sprints. Click the + button to create one.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13.5, color: Color(0xFF6B7280)),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: _handleCreateBoard,
+                icon: const Icon(Icons.add),
+                label: const Text('Create your first project'),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -1009,6 +1056,7 @@ class _BoardScreenState extends State<BoardScreen> {
                         onAddSubtask: (title) =>
                             ctrl.createSubtask(selectedCard.id, title),
                         onToggleSubtask: ctrl.toggleSubtask,
+                        onUpdateSubtaskAssignees: ctrl.updateSubtaskAssignees,
                         onDeleteSubtask: ctrl.deleteSubtask,
                       ),
                   ],
@@ -1018,6 +1066,142 @@ class _BoardScreenState extends State<BoardScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _ProjectGrid extends StatelessWidget {
+  const _ProjectGrid({
+    required this.boards,
+    required this.wide,
+    required this.onSelectBoard,
+  });
+
+  final List<Board> boards;
+  final bool wide;
+  final ValueChanged<Board> onSelectBoard;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: boards.map((b) {
+        final count = b.totalCards;
+        final done = b.columns
+            .where((c) =>
+                c.title.toLowerCase().contains('done') ||
+                c.title.toLowerCase().contains('complete'))
+            .fold<int>(0, (s, c) => s + c.cards.length);
+        final pct = count == 0 ? 0.0 : done / count;
+        final memberUsers = b.members
+            .map((m) => AuthUser(
+                  id: m.userId,
+                  name: m.name,
+                  email: m.email,
+                  avatarUrl: m.avatarUrl,
+                ))
+            .toList();
+
+        return SizedBox(
+          width: wide ? 260 : double.infinity,
+          child: InkWell(
+            onTap: () => onSelectBoard(b),
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE5E7EB)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(b.icon, style: const TextStyle(fontSize: 20)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          b.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF111827),
+                          ),
+                        ),
+                      ),
+                      if (b.isSharedWithMe)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEEF2FF),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text(
+                            b.role,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF4F46E5),
+                            ),
+                          ),
+                        )
+                      else
+                        Text(
+                          '$count',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF9CA3AF),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    b.description.isEmpty ? 'No description' : b.description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF6B7280),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: pct,
+                      minHeight: 6,
+                      backgroundColor: const Color(0xFFF3F4F6),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Text(
+                        '$done of $count done',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF6B7280),
+                        ),
+                      ),
+                      const Spacer(),
+                      if (memberUsers.isNotEmpty)
+                        AvatarStack(users: memberUsers, size: 20),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }).toList(),
     );
   }
 }
@@ -1653,7 +1837,7 @@ class _HomeSummaryView extends StatelessWidget {
             ),
             const SizedBox(height: 28),
             const Text(
-              'Projects',
+              'My Projects',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,
@@ -1661,95 +1845,34 @@ class _HomeSummaryView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: boards.map((b) {
-                final count = b.totalCards;
-                final done = b.columns
-                    .where((c) =>
-                        c.title.toLowerCase().contains('done') ||
-                        c.title.toLowerCase().contains('complete'))
-                    .fold<int>(0, (s, c) => s + c.cards.length);
-                final pct = count == 0 ? 0.0 : done / count;
-
-                return SizedBox(
-                  width: wide ? 260 : double.infinity,
-                  child: InkWell(
-                    onTap: () => onSelectBoard(b),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE5E7EB)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(b.icon, style: const TextStyle(fontSize: 20)),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  b.title,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF111827),
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                '$count',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF9CA3AF),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            b.description.isEmpty
-                                ? 'No description'
-                                : b.description,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF6B7280),
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
-                              value: pct,
-                              minHeight: 6,
-                              backgroundColor: const Color(0xFFF3F4F6),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '$done of $count done',
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: Color(0xFF6B7280),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
+            if (boards.where((b) => !b.isSharedWithMe).isEmpty)
+              const Text(
+                'No projects yet — click "New Project" or the + icon in the sidebar to create one.',
+                style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+              )
+            else
+              _ProjectGrid(
+                boards: boards.where((b) => !b.isSharedWithMe).toList(),
+                wide: wide,
+                onSelectBoard: onSelectBoard,
+              ),
+            if (boards.any((b) => b.isSharedWithMe)) ...[
+              const SizedBox(height: 28),
+              const Text(
+                'Shared with me',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF111827),
+                ),
+              ),
+              const SizedBox(height: 12),
+              _ProjectGrid(
+                boards: boards.where((b) => b.isSharedWithMe).toList(),
+                wide: wide,
+                onSelectBoard: onSelectBoard,
+              ),
+            ],
             const SizedBox(height: 28),
             const Text(
               'Focus — High & Urgent',

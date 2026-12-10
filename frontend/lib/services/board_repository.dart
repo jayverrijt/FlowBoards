@@ -62,6 +62,7 @@ abstract class BoardRepository {
   Future<Subtask> createSubtask({
     required String cardId,
     required String title,
+    List<String> assigneeIds = const [],
   });
   Future<Subtask> updateSubtask(Subtask subtask);
   Future<void> deleteSubtask(String subtaskId);

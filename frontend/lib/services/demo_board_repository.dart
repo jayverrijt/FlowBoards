@@ -451,6 +451,7 @@ class DemoBoardRepository implements BoardRepository {
   Future<Subtask> createSubtask({
     required String cardId,
     required String title,
+    List<String> assigneeIds = const [],
   }) async {
     for (var bIdx = 0; bIdx < _boards.length; bIdx++) {
       final cols = [..._boards[bIdx].columns];

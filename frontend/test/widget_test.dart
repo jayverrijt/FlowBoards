@@ -20,6 +20,7 @@ void main() {
       startInDemoMode: true,
       startAuthenticated: true,
     );
+    controller.setSection(SidebarSection.workItems);
     await controller.loadBoards();
 
     await tester.pumpWidget(FlowBoardsApp(controller: controller));

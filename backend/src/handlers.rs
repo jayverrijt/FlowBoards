@@ -1,5 +1,5 @@
 use axum::{
-    extract::{Path, State},
+    extract::{Extension, Path, State},
     http::StatusCode,
     Json,
 };
@@ -12,14 +12,15 @@ use crate::{
     models::{
         AddBoardMemberRequest, Board, BoardColumn, BoardMember, CardItem, CreateBoardRequest,
         CreateCardRequest, CreateColumnRequest, CreateSprintRequest, CreateSubtaskRequest,
-        ShareLinkResponse, Sprint, Subtask, UpdateBoardRequest, UpdateCardRequest,
-        UpdateColumnRequest, UpdateSprintRequest, UpdateSubtaskRequest,
+        ShareLinkResponse, Sprint, Subtask, UpdateBoardMemberRoleRequest, UpdateBoardRequest,
+        UpdateCardRequest, UpdateColumnRequest, UpdateSprintRequest, UpdateSubtaskRequest, User,
     },
 };
 
 #[derive(Debug, FromRow)]
 struct BoardRow {
     id: String,
+    owner_id: String,
     title: String,
     description: String,
     icon: String,
@@ -72,14 +73,23 @@ struct SubtaskRow {
     position: i64,
 }
 
-impl From<SubtaskRow> for Subtask {
-    fn from(r: SubtaskRow) -> Self {
+#[derive(Debug, FromRow)]
+struct UserSummaryRow {
+    id: String,
+    name: String,
+    email: String,
+    avatar_url: String,
+    created_at: String,
+}
+
+impl From<UserSummaryRow> for User {
+    fn from(r: UserSummaryRow) -> Self {
         Self {
             id: r.id,
-            card_id: r.card_id,
-            title: r.title,
-            completed: r.completed != 0,
-            position: r.position,
+            name: r.name,
+            email: r.email,
+            avatar_url: r.avatar_url,
+            created_at: r.created_at,
         }
     }
 }
@@ -101,6 +111,37 @@ struct CardRow {
     updated_at: String,
 }
 
+async fn load_subtask_assignees(
+    pool: &SqlitePool,
+    subtask_id: &str,
+) -> Result<Vec<User>, AppError> {
+    let rows: Vec<UserSummaryRow> = sqlx::query_as(
+        "SELECT u.id, u.name, u.email, u.avatar_url, u.created_at
+         FROM subtask_assignees sa
+         JOIN users u ON u.id = sa.user_id
+         WHERE sa.subtask_id = ?
+         ORDER BY u.name ASC",
+    )
+    .bind(subtask_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(User::from).collect())
+}
+
+async fn load_card_assignees(pool: &SqlitePool, card_id: &str) -> Result<Vec<User>, AppError> {
+    let rows: Vec<UserSummaryRow> = sqlx::query_as(
+        "SELECT u.id, u.name, u.email, u.avatar_url, u.created_at
+         FROM card_assignees ca
+         JOIN users u ON u.id = ca.user_id
+         WHERE ca.card_id = ?
+         ORDER BY u.name ASC",
+    )
+    .bind(card_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(User::from).collect())
+}
+
 async fn load_card_with_subtasks(pool: &SqlitePool, row: CardRow) -> Result<CardItem, AppError> {
     let subtask_rows: Vec<SubtaskRow> = sqlx::query_as(
         "SELECT id, card_id, title, completed, position FROM subtasks WHERE card_id = ? ORDER BY position ASC",
@@ -109,7 +150,22 @@ async fn load_card_with_subtasks(pool: &SqlitePool, row: CardRow) -> Result<Card
     .fetch_all(pool)
     .await?;
 
+    let mut subtasks = Vec::with_capacity(subtask_rows.len());
+    for s in subtask_rows {
+        let assignees = load_subtask_assignees(pool, &s.id).await?;
+        subtasks.push(Subtask {
+            id: s.id,
+            card_id: s.card_id,
+            title: s.title,
+            completed: s.completed != 0,
+            position: s.position,
+            assignees,
+        });
+    }
+
+    let assignees = load_card_assignees(pool, &row.id).await?;
     let labels = serde_json::from_str::<Vec<String>>(&row.labels_json).unwrap_or_default();
+
     Ok(CardItem {
         id: row.id,
         column_id: row.column_id,
@@ -121,7 +177,8 @@ async fn load_card_with_subtasks(pool: &SqlitePool, row: CardRow) -> Result<Card
         priority: row.priority,
         story_points: row.story_points,
         labels,
-        subtasks: subtask_rows.into_iter().map(Subtask::from).collect(),
+        subtasks,
+        assignees,
         position: row.position,
         created_at: row.created_at,
         updated_at: row.updated_at,
@@ -132,14 +189,95 @@ pub async fn health() -> StatusCode {
     StatusCode::OK
 }
 
-async fn load_board_by_id(pool: &SqlitePool, board_id: &str) -> Result<Board, AppError> {
+#[derive(Debug, FromRow)]
+struct MemberRow {
+    user_id: String,
+    name: String,
+    email: String,
+    avatar_url: String,
+    role: String,
+}
+
+async fn load_board_members_list(
+    pool: &SqlitePool,
+    board_row: &BoardRow,
+) -> Result<Vec<BoardMember>, AppError> {
+    let mut members = Vec::new();
+    if !board_row.owner_id.is_empty() {
+        if let Some(owner) = sqlx::query_as::<_, UserSummaryRow>(
+            "SELECT id, name, email, avatar_url, created_at FROM users WHERE id = ?",
+        )
+        .bind(&board_row.owner_id)
+        .fetch_optional(pool)
+        .await?
+        {
+            members.push(BoardMember {
+                user_id: owner.id,
+                name: owner.name,
+                email: owner.email,
+                avatar_url: owner.avatar_url,
+                role: "owner".to_string(),
+            });
+        }
+    }
+
+    let shared_rows: Vec<MemberRow> = sqlx::query_as(
+        "SELECT bm.user_id, u.name, u.email, u.avatar_url, bm.role
+         FROM board_members bm
+         JOIN users u ON u.id = bm.user_id
+         WHERE bm.board_id = ?
+         ORDER BY bm.created_at ASC",
+    )
+    .bind(&board_row.id)
+    .fetch_all(pool)
+    .await?;
+
+    for r in shared_rows {
+        if !members.iter().any(|m| m.user_id == r.user_id) {
+            members.push(BoardMember {
+                user_id: r.user_id,
+                name: r.name,
+                email: r.email,
+                avatar_url: r.avatar_url,
+                role: r.role,
+            });
+        }
+    }
+
+    Ok(members)
+}
+
+async fn load_board_by_id(
+    pool: &SqlitePool,
+    board_id: &str,
+    viewer_user_id: Option<&str>,
+) -> Result<Board, AppError> {
     let board_row: BoardRow = sqlx::query_as(
-        "SELECT id, title, description, icon, theme_hex, share_token, created_at FROM boards WHERE id = ?",
+        "SELECT id, owner_id, title, description, icon, theme_hex, share_token, created_at FROM boards WHERE id = ?",
     )
     .bind(board_id)
     .fetch_optional(pool)
     .await?
     .ok_or_else(|| AppError::NotFound(format!("Board {board_id} not found")))?;
+
+    let role = if let Some(uid) = viewer_user_id {
+        if board_row.owner_id == uid {
+            "owner".to_string()
+        } else {
+            let member_role: Option<(String,)> = sqlx::query_as(
+                "SELECT role FROM board_members WHERE board_id = ? AND user_id = ?",
+            )
+            .bind(&board_row.id)
+            .bind(uid)
+            .fetch_optional(pool)
+            .await?;
+            member_role
+                .map(|r| r.0)
+                .ok_or_else(|| AppError::NotFound(format!("Board {board_id} not found")))?
+        }
+    } else {
+        "viewer".to_string()
+    };
 
     let col_rows: Vec<ColumnRow> = sqlx::query_as(
         "SELECT id, board_id, title, position FROM columns WHERE board_id = ? ORDER BY position ASC",
@@ -180,29 +318,43 @@ async fn load_board_by_id(pool: &SqlitePool, board_id: &str) -> Result<Board, Ap
         });
     }
 
+    let members = load_board_members_list(pool, &board_row).await?;
+
     Ok(Board {
         id: board_row.id,
+        owner_id: board_row.owner_id,
         title: board_row.title,
         description: board_row.description,
         icon: board_row.icon,
         theme_hex: board_row.theme_hex,
         share_token: board_row.share_token,
+        role,
         created_at: board_row.created_at,
         columns,
         sprints: sprint_rows.into_iter().map(Sprint::from).collect(),
+        members,
     })
 }
 
-pub async fn list_boards(State(pool): State<SqlitePool>) -> Result<Json<Vec<Board>>, AppError> {
-    let board_rows: Vec<BoardRow> = sqlx::query_as(
-        "SELECT id, title, description, icon, theme_hex, share_token, created_at FROM boards ORDER BY created_at ASC",
+pub async fn list_boards(
+    State(pool): State<SqlitePool>,
+    Extension(user): Extension<User>,
+) -> Result<Json<Vec<Board>>, AppError> {
+    let board_rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT DISTINCT b.id
+         FROM boards b
+         LEFT JOIN board_members bm ON bm.board_id = b.id
+         WHERE b.owner_id = ? OR bm.user_id = ?
+         ORDER BY b.created_at ASC",
     )
+    .bind(&user.id)
+    .bind(&user.id)
     .fetch_all(&pool)
     .await?;
 
     let mut boards = Vec::with_capacity(board_rows.len());
-    for row in board_rows {
-        boards.push(load_board_by_id(&pool, &row.id).await?);
+    for (id,) in board_rows {
+        boards.push(load_board_by_id(&pool, &id, Some(&user.id)).await?);
     }
 
     Ok(Json(boards))
@@ -210,14 +362,16 @@ pub async fn list_boards(State(pool): State<SqlitePool>) -> Result<Json<Vec<Boar
 
 pub async fn get_board(
     State(pool): State<SqlitePool>,
+    Extension(user): Extension<User>,
     Path(id): Path<String>,
 ) -> Result<Json<Board>, AppError> {
-    let board = load_board_by_id(&pool, &id).await?;
+    let board = load_board_by_id(&pool, &id, Some(&user.id)).await?;
     Ok(Json(board))
 }
 
 pub async fn create_board(
     State(pool): State<SqlitePool>,
+    Extension(user): Extension<User>,
     Json(payload): Json<CreateBoardRequest>,
 ) -> Result<(StatusCode, Json<Board>), AppError> {
     let title = payload.title.trim();
@@ -230,9 +384,10 @@ pub async fn create_board(
 
     let mut tx = pool.begin().await?;
     sqlx::query(
-        "INSERT INTO boards (id, title, description, icon, theme_hex, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO boards (id, owner_id, title, description, icon, theme_hex, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&board_id)
+    .bind(&user.id)
     .bind(title)
     .bind(payload.description.trim())
     .bind(if payload.icon.trim().is_empty() { "📋" } else { payload.icon.trim() })
@@ -255,12 +410,13 @@ pub async fn create_board(
     }
     tx.commit().await?;
 
-    let board = load_board_by_id(&pool, &board_id).await?;
+    let board = load_board_by_id(&pool, &board_id, Some(&user.id)).await?;
     Ok((StatusCode::CREATED, Json(board)))
 }
 
 pub async fn update_board(
     State(pool): State<SqlitePool>,
+    Extension(user): Extension<User>,
     Path(id): Path<String>,
     Json(payload): Json<UpdateBoardRequest>,
 ) -> Result<Json<Board>, AppError> {
@@ -280,7 +436,7 @@ pub async fn update_board(
         return Err(AppError::NotFound(format!("Board {id} not found")));
     }
 
-    let board = load_board_by_id(&pool, &id).await?;
+    let board = load_board_by_id(&pool, &id, Some(&user.id)).await?;
     Ok(Json(board))
 }
 
@@ -475,6 +631,14 @@ pub async fn create_card(
     .execute(&pool)
     .await?;
 
+    for uid in &payload.assignee_ids {
+        let _ = sqlx::query("INSERT OR IGNORE INTO card_assignees (card_id, user_id) VALUES (?, ?)")
+            .bind(&card_id)
+            .bind(uid)
+            .execute(&pool)
+            .await;
+    }
+
     let row: CardRow = sqlx::query_as(
         "SELECT id, column_id, sprint_id, item_key, item_type, title, description, priority, story_points, labels_json, position, created_at, updated_at
          FROM cards WHERE id = ?",
@@ -576,6 +740,18 @@ pub async fn update_card(
                 .execute(&mut *tx)
                 .await?;
         }
+    }
+
+    sqlx::query("DELETE FROM card_assignees WHERE card_id = ?")
+        .bind(&id)
+        .execute(&mut *tx)
+        .await?;
+    for uid in &payload.assignee_ids {
+        let _ = sqlx::query("INSERT OR IGNORE INTO card_assignees (card_id, user_id) VALUES (?, ?)")
+            .bind(&id)
+            .bind(uid)
+            .execute(&mut *tx)
+            .await;
     }
 
     tx.commit().await?;
@@ -742,6 +918,18 @@ pub async fn create_subtask(
     .execute(&pool)
     .await?;
 
+    for uid in &payload.assignee_ids {
+        let _ = sqlx::query(
+            "INSERT OR IGNORE INTO subtask_assignees (subtask_id, user_id) VALUES (?, ?)",
+        )
+        .bind(&id)
+        .bind(uid)
+        .execute(&pool)
+        .await;
+    }
+
+    let assignees = load_subtask_assignees(&pool, &id).await?;
+
     Ok((
         StatusCode::CREATED,
         Json(Subtask {
@@ -750,6 +938,7 @@ pub async fn create_subtask(
             title: title.to_string(),
             completed: false,
             position: count,
+            assignees,
         }),
     ))
 }
@@ -770,6 +959,20 @@ pub async fn update_subtask(
         return Err(AppError::NotFound(format!("Subtask {id} not found")));
     }
 
+    sqlx::query("DELETE FROM subtask_assignees WHERE subtask_id = ?")
+        .bind(&id)
+        .execute(&pool)
+        .await?;
+    for uid in &payload.assignee_ids {
+        let _ = sqlx::query(
+            "INSERT OR IGNORE INTO subtask_assignees (subtask_id, user_id) VALUES (?, ?)",
+        )
+        .bind(&id)
+        .bind(uid)
+        .execute(&pool)
+        .await;
+    }
+
     let row: SubtaskRow = sqlx::query_as(
         "SELECT id, card_id, title, completed, position FROM subtasks WHERE id = ?",
     )
@@ -777,7 +980,16 @@ pub async fn update_subtask(
     .fetch_one(&pool)
     .await?;
 
-    Ok(Json(Subtask::from(row)))
+    let assignees = load_subtask_assignees(&pool, &id).await?;
+
+    Ok(Json(Subtask {
+        id: row.id,
+        card_id: row.card_id,
+        title: row.title,
+        completed: row.completed != 0,
+        position: row.position,
+        assignees,
+    }))
 }
 
 pub async fn delete_subtask(
@@ -856,43 +1068,24 @@ pub async fn get_public_board(
     let (board_id,) = row
         .ok_or_else(|| AppError::NotFound("Public board link not found or revoked".to_string()))?;
 
-    let board = load_board_by_id(&pool, &board_id).await?;
+    let board = load_board_by_id(&pool, &board_id, None).await?;
     Ok(Json(board))
-}
-
-#[derive(Debug, FromRow)]
-struct MemberRow {
-    user_id: String,
-    name: String,
-    email: String,
-    role: String,
 }
 
 pub async fn list_board_members(
     State(pool): State<SqlitePool>,
     Path(board_id): Path<String>,
 ) -> Result<Json<Vec<BoardMember>>, AppError> {
-    let rows: Vec<MemberRow> = sqlx::query_as(
-        "SELECT bm.user_id, u.name, u.email, bm.role
-         FROM board_members bm
-         JOIN users u ON u.id = bm.user_id
-         WHERE bm.board_id = ?
-         ORDER BY bm.created_at ASC",
+    let board_row: BoardRow = sqlx::query_as(
+        "SELECT id, owner_id, title, description, icon, theme_hex, share_token, created_at FROM boards WHERE id = ?",
     )
     .bind(&board_id)
-    .fetch_all(&pool)
-    .await?;
+    .fetch_optional(&pool)
+    .await?
+    .ok_or_else(|| AppError::NotFound(format!("Board {board_id} not found")))?;
 
-    Ok(Json(
-        rows.into_iter()
-            .map(|r| BoardMember {
-                user_id: r.user_id,
-                name: r.name,
-                email: r.email,
-                role: r.role,
-            })
-            .collect(),
-    ))
+    let members = load_board_members_list(&pool, &board_row).await?;
+    Ok(Json(members))
 }
 
 pub async fn add_board_member(
@@ -901,13 +1094,13 @@ pub async fn add_board_member(
     Json(payload): Json<AddBoardMemberRequest>,
 ) -> Result<(StatusCode, Json<BoardMember>), AppError> {
     let email = payload.email.trim().to_lowercase();
-    let user: Option<(String, String, String)> =
-        sqlx::query_as("SELECT id, name, email FROM users WHERE email = ?")
+    let user: Option<(String, String, String, String)> =
+        sqlx::query_as("SELECT id, name, email, avatar_url FROM users WHERE email = ?")
             .bind(&email)
             .fetch_optional(&pool)
             .await?;
 
-    let (user_id, name, user_email) = user.ok_or_else(|| {
+    let (user_id, name, user_email, avatar_url) = user.ok_or_else(|| {
         AppError::NotFound(format!("No registered user found with email {email}"))
     })?;
 
@@ -931,9 +1124,29 @@ pub async fn add_board_member(
             user_id,
             name,
             email: user_email,
+            avatar_url,
             role,
         }),
     ))
+}
+
+pub async fn update_board_member_role(
+    State(pool): State<SqlitePool>,
+    Path((board_id, user_id)): Path<(String, String)>,
+    Json(payload): Json<UpdateBoardMemberRoleRequest>,
+) -> Result<StatusCode, AppError> {
+    let role = payload.role.to_lowercase();
+    let res = sqlx::query("UPDATE board_members SET role = ? WHERE board_id = ? AND user_id = ?")
+        .bind(&role)
+        .bind(&board_id)
+        .bind(&user_id)
+        .execute(&pool)
+        .await?;
+
+    if res.rows_affected() == 0 {
+        return Err(AppError::NotFound("Board member not found".to_string()));
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub async fn remove_board_member(

@@ -1,3 +1,4 @@
+import 'auth_user.dart';
 import 'subtask.dart';
 
 enum CardPriority {
@@ -59,6 +60,7 @@ class CardItem {
     this.storyPoints,
     this.labels = const [],
     this.subtasks = const [],
+    this.assignees = const [],
     this.dueDate,
     this.position = 0,
     this.createdAt,
@@ -76,6 +78,7 @@ class CardItem {
   final int? storyPoints;
   final List<String> labels;
   final List<Subtask> subtasks;
+  final List<AuthUser> assignees;
   final DateTime? dueDate;
   final int position;
   final DateTime? createdAt;
@@ -102,6 +105,7 @@ class CardItem {
     bool clearStoryPoints = false,
     List<String>? labels,
     List<Subtask>? subtasks,
+    List<AuthUser>? assignees,
     DateTime? dueDate,
     bool clearDueDate = false,
     int? position,
@@ -117,10 +121,10 @@ class CardItem {
       title: title ?? this.title,
       description: description ?? this.description,
       priority: priority ?? this.priority,
-      storyPoints:
-          clearStoryPoints ? null : (storyPoints ?? this.storyPoints),
+      storyPoints: clearStoryPoints ? null : (storyPoints ?? this.storyPoints),
       labels: labels ?? this.labels,
       subtasks: subtasks ?? this.subtasks,
+      assignees: assignees ?? this.assignees,
       dueDate: clearDueDate ? null : (dueDate ?? this.dueDate),
       position: position ?? this.position,
       createdAt: createdAt ?? this.createdAt,
@@ -130,6 +134,7 @@ class CardItem {
 
   factory CardItem.fromJson(Map<String, dynamic> json) {
     final rawSubtasks = json['subtasks'] as List<dynamic>? ?? const [];
+    final rawAssignees = json['assignees'] as List<dynamic>? ?? const [];
     return CardItem(
       id: json['id'].toString(),
       columnId: (json['column_id'] ?? json['columnId'] ?? '').toString(),
@@ -149,6 +154,9 @@ class CardItem {
           .map((s) => Subtask.fromJson(Map<String, dynamic>.from(s as Map)))
           .toList()
         ..sort((a, b) => a.position.compareTo(b.position)),
+      assignees: rawAssignees
+          .map((u) => AuthUser.fromJson(Map<String, dynamic>.from(u as Map)))
+          .toList(),
       dueDate: _parseDate(json['due_date'] ?? json['dueDate']),
       position: (json['position'] as num?)?.toInt() ?? 0,
       createdAt: _parseDate(json['created_at'] ?? json['createdAt']),
@@ -169,6 +177,7 @@ class CardItem {
       if (storyPoints != null) 'story_points': storyPoints,
       'labels': labels,
       'subtasks': subtasks.map((s) => s.toJson()).toList(),
+      'assignee_ids': assignees.map((a) => a.id).toList(),
       if (dueDate != null) 'due_date': dueDate!.toIso8601String(),
       'position': position,
     };

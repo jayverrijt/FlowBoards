@@ -75,6 +75,21 @@ class RestBoardRepository implements BoardRepository {
     return session;
   }
 
+  Future<AuthUser> updateProfile({
+    required String name,
+    required String avatarUrl,
+  }) async {
+    final res = await _client.put(
+      _uri('/api/auth/profile'),
+      headers: _headers,
+      body: jsonEncode({
+        'name': name,
+        'avatar_url': avatarUrl,
+      }),
+    );
+    return AuthUser.fromJson(_decodeMap(res));
+  }
+
   Future<void> logout() async {
     try {
       await _client.post(_uri('/api/auth/logout'), headers: _headers);
@@ -231,6 +246,7 @@ class RestBoardRepository implements BoardRepository {
         'priority': card.priority.name,
         'story_points': card.storyPoints,
         'labels': card.labels,
+        'assignee_ids': card.assignees.map((a) => a.id).toList(),
         'position': card.position,
       }),
     );
@@ -288,11 +304,12 @@ class RestBoardRepository implements BoardRepository {
   Future<Subtask> createSubtask({
     required String cardId,
     required String title,
+    List<String> assigneeIds = const [],
   }) async {
     final res = await _client.post(
       _uri('/api/cards/$cardId/subtasks'),
       headers: _headers,
-      body: jsonEncode({'title': title}),
+      body: jsonEncode({'title': title, 'assignee_ids': assigneeIds}),
     );
     return Subtask.fromJson(_decodeMap(res));
   }
@@ -305,6 +322,7 @@ class RestBoardRepository implements BoardRepository {
       body: jsonEncode({
         'title': subtask.title,
         'completed': subtask.completed,
+        'assignee_ids': subtask.assignees.map((a) => a.id).toList(),
       }),
     );
     return Subtask.fromJson(_decodeMap(res));
@@ -369,6 +387,19 @@ class RestBoardRepository implements BoardRepository {
       body: jsonEncode({'email': email, 'role': role}),
     );
     return BoardMember.fromJson(_decodeMap(res));
+  }
+
+  Future<void> updateBoardMemberRole(
+    String boardId,
+    String userId,
+    String role,
+  ) async {
+    final res = await _client.put(
+      _uri('/api/boards/$boardId/members/$userId'),
+      headers: _headers,
+      body: jsonEncode({'role': role}),
+    );
+    _ensureSuccess(res);
   }
 
   Future<void> removeBoardMember(String boardId, String userId) async {

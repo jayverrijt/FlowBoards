@@ -71,7 +71,7 @@ pub fn build_router(pool: SqlitePool) -> Router {
         )
         .route(
             "/api/boards/{id}/members/{user_id}",
-            axum::routing::delete(handlers::remove_board_member),
+            put(handlers::update_board_member_role).delete(handlers::remove_board_member),
         )
         .layer(middleware::from_fn_with_state(pool.clone(), auth::require_auth));
 
@@ -84,6 +84,7 @@ pub fn build_router(pool: SqlitePool) -> Router {
         .route("/api/auth/register", post(auth::register))
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/me", get(auth::me))
+        .route("/api/auth/profile", put(auth::update_profile))
         .route("/api/auth/logout", post(auth::logout))
         .merge(protected)
         .layer(cors)

@@ -62,7 +62,7 @@ class BoardController extends ChangeNotifier {
   String? _sprintFilter; // null = all, 'backlog' = no sprint, or sprint.id
   ThemeMode _themeMode = ThemeMode.light;
   BoardViewMode _viewMode = BoardViewMode.kanban;
-  SidebarSection _section = SidebarSection.workItems;
+  SidebarSection _section = SidebarSection.home;
   bool _sidebarCollapsed = false;
 
   final Map<String, List<CardHistoryEntry>> _history = {};
@@ -721,6 +721,50 @@ class BoardController extends ChangeNotifier {
       String boardId, String email, String role) async {
     if (_repo is RestBoardRepository) {
       await (_repo as RestBoardRepository).addBoardMember(boardId, email, role);
+    }
+  }
+
+  Future<void> updateProfile({
+    required String name,
+    required String avatarUrl,
+  }) async {
+    if (_repo is RestBoardRepository) {
+      final updated = await (_repo as RestBoardRepository).updateProfile(
+        name: name,
+        avatarUrl: avatarUrl,
+      );
+      _currentUser = updated;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_kUserNameKey, updated.name);
+      } catch (_) {}
+      notifyListeners();
+      await loadBoards();
+    }
+  }
+
+  Future<void> updateSubtaskAssignees(
+    Subtask subtask,
+    List<AuthUser> assignees,
+  ) async {
+    try {
+      await _repo.updateSubtask(subtask.copyWith(assignees: assignees));
+      await loadBoards();
+    } catch (e) {
+      _errorMessage = e.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<void> updateBoardMemberRole(
+    String boardId,
+    String userId,
+    String role,
+  ) async {
+    if (_repo is RestBoardRepository) {
+      await (_repo as RestBoardRepository)
+          .updateBoardMemberRole(boardId, userId, role);
+      await loadBoards();
     }
   }
 

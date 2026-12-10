@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 
+import '../../models/auth_user.dart';
 import '../../models/board.dart';
 import '../../models/board_column.dart';
 import '../../models/card_item.dart';
@@ -8,6 +9,7 @@ import '../../models/sprint.dart';
 import '../../models/subtask.dart';
 import '../../state/board_controller.dart';
 import '../../theme/app_theme.dart';
+import 'user_avatar.dart';
 
 class TaskInspectorPanel extends StatefulWidget {
   const TaskInspectorPanel({
@@ -22,6 +24,7 @@ class TaskInspectorPanel extends StatefulWidget {
     required this.onClose,
     required this.onAddSubtask,
     required this.onToggleSubtask,
+    required this.onUpdateSubtaskAssignees,
     required this.onDeleteSubtask,
   });
 
@@ -35,6 +38,8 @@ class TaskInspectorPanel extends StatefulWidget {
   final VoidCallback onClose;
   final ValueChanged<String> onAddSubtask;
   final ValueChanged<Subtask> onToggleSubtask;
+  final void Function(Subtask subtask, List<AuthUser> assignees)
+      onUpdateSubtaskAssignees;
   final ValueChanged<String> onDeleteSubtask;
 
   @override
@@ -96,6 +101,7 @@ class _TaskInspectorPanelState extends State<TaskInspectorPanel> {
     int? storyPoints,
     bool clearStoryPoints = false,
     List<String>? labels,
+    List<AuthUser>? assignees,
   }) {
     final title = _titleCtrl.text.trim();
     if (title.isEmpty) return;
@@ -112,7 +118,86 @@ class _TaskInspectorPanelState extends State<TaskInspectorPanel> {
         storyPoints: storyPoints,
         clearStoryPoints: clearStoryPoints,
         labels: labels ?? widget.card.labels,
+        assignees: assignees ?? widget.card.assignees,
       ),
+    );
+  }
+
+  List<AuthUser> get _boardUsers {
+    return widget.board.members
+        .map((m) => AuthUser(
+              id: m.userId,
+              name: m.name,
+              email: m.email,
+              avatarUrl: m.avatarUrl,
+            ))
+        .toList();
+  }
+
+  Future<void> _pickAssignees({
+    required List<AuthUser> current,
+    required ValueChanged<List<AuthUser>> onChanged,
+  }) async {
+    final candidates = _boardUsers;
+    if (candidates.isEmpty) return;
+
+    final selectedIds = current.map((u) => u.id).toSet();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return AlertDialog(
+              title: const Text('Assign People'),
+              content: SizedBox(
+                width: 320,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: candidates.map((u) {
+                    final checked = selectedIds.contains(u.id);
+                    return CheckboxListTile(
+                      value: checked,
+                      secondary: UserAvatar(
+                        name: u.name,
+                        avatarUrl: u.avatarUrl,
+                        size: 28,
+                      ),
+                      title: Text(u.name),
+                      subtitle: Text(u.email, style: const TextStyle(fontSize: 11)),
+                      onChanged: (v) {
+                        setModalState(() {
+                          if (v == true) {
+                            selectedIds.add(u.id);
+                          } else {
+                            selectedIds.remove(u.id);
+                          }
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    onChanged(
+                      candidates
+                          .where((u) => selectedIds.contains(u.id))
+                          .toList(),
+                    );
+                  },
+                  child: const Text('Apply'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 
@@ -366,6 +451,39 @@ class _TaskInspectorPanelState extends State<TaskInspectorPanel> {
                                     ),
                                   ),
                                   _hairline(),
+                                  _PropertyRow(
+                                    icon: Icons.people_outline,
+                                    label: 'Assignees',
+                                    trailing: InkWell(
+                                      onTap: () => _pickAssignees(
+                                        current: card.assignees,
+                                        onChanged: (next) =>
+                                            _commit(assignees: next),
+                                      ),
+                                      borderRadius: BorderRadius.circular(999),
+                                      child: card.assignees.isEmpty
+                                          ? const _PropertyValuePill(
+                                              text: 'Unassigned',
+                                            )
+                                          : Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                AvatarStack(
+                                                  users: card.assignees,
+                                                  size: 22,
+                                                ),
+                                                const SizedBox(width: 4),
+                                                Icon(
+                                                  Icons.keyboard_arrow_down,
+                                                  size: 15,
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.6),
+                                                ),
+                                              ],
+                                            ),
+                                    ),
+                                  ),
+                                  _hairline(),
                                   // Labels row
                                   Padding(
                                     padding: const EdgeInsets.symmetric(
@@ -574,6 +692,40 @@ class _TaskInspectorPanelState extends State<TaskInspectorPanel> {
                                                         .withValues(alpha: 0.92),
                                               ),
                                             ),
+                                          ),
+                                          InkWell(
+                                            onTap: () => _pickAssignees(
+                                              current: sub.assignees,
+                                              onChanged: (next) => widget
+                                                  .onUpdateSubtaskAssignees(
+                                                      sub, next),
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(999),
+                                            child: sub.assignees.isEmpty
+                                                ? Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 4),
+                                                    child: Icon(
+                                                      Icons
+                                                          .person_add_alt_1_outlined,
+                                                      size: 14,
+                                                      color: Colors.white
+                                                          .withValues(
+                                                              alpha: 0.5),
+                                                    ),
+                                                  )
+                                                : Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 4),
+                                                    child: AvatarStack(
+                                                      users: sub.assignees,
+                                                      size: 18,
+                                                      maxVisible: 2,
+                                                    ),
+                                                  ),
                                           ),
                                           InkWell(
                                             onTap: () =>
